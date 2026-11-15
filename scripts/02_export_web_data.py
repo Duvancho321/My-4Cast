@@ -3,11 +3,12 @@
 
 __author__: "Duvan Nieves"
 __copyright__: "Duvan Nieves Ruiz"
-__version__: "0.7.2"
+__version__: "0.7.3"
 __maintaner__: "Duvan Nieves Ruiz"
 __email__: "dnieves.sci@gmail.com"
 __status__: "Developer"
 __changues__:
+    - [2026-11-14][Duvan]: Percentiles p10/p50/p90 IMERG y experimental.
     - [2026-11-08][Duvan]: Acumulado PPT con paso real (pasos variables).
     - [2026-11-06][Duvan]: Exportar institucion, familia y licencia de modelos.
     - [2026-11-05][Duvan]: Inclusión de todas las 32 capitales departamentales.
@@ -504,7 +505,11 @@ def exportar_modelo_web(model_id, cfg):
         cldm_p50  = round(nan_to_num(pt['medium_cloud_cover_p50'].values.astype(float) * 100.0, nan=0.0), 0).astype(int).tolist() if 'medium_cloud_cover_p50' in pt else ceros_pt.astype(int).tolist()
         cldh_p50  = round(nan_to_num(pt['high_cloud_cover_p50'].values.astype(float) * 100.0, nan=0.0), 0).astype(int).tolist() if 'high_cloud_cover_p50' in pt else ceros_pt.astype(int).tolist()
         imerg_p50 = round(nan_to_num(pt['imerg_tp_1hr_p50'].values.astype(float) * 1000.0, nan=0.0), 2).tolist() if 'imerg_tp_1hr_p50' in pt else ppt_p50
+        imerg_p10 = round(nan_to_num(pt['imerg_tp_1hr_p10'].values.astype(float) * 1000.0, nan=0.0), 2).tolist() if 'imerg_tp_1hr_p10' in pt else imerg_p50
+        imerg_p90 = round(nan_to_num(pt['imerg_tp_1hr_p90'].values.astype(float) * 1000.0, nan=0.0), 2).tolist() if 'imerg_tp_1hr_p90' in pt else imerg_p50
         exptp_p50 = round(nan_to_num(pt['experimental_tp_1hr_p50'].values.astype(float) * 1000.0, nan=0.0), 2).tolist() if 'experimental_tp_1hr_p50' in pt else ppt_p50
+        exptp_p10 = round(nan_to_num(pt['experimental_tp_1hr_p10'].values.astype(float) * 1000.0, nan=0.0), 2).tolist() if 'experimental_tp_1hr_p10' in pt else exptp_p50
+        exptp_p90 = round(nan_to_num(pt['experimental_tp_1hr_p90'].values.astype(float) * 1000.0, nan=0.0), 2).tolist() if 'experimental_tp_1hr_p90' in pt else exptp_p50
         w100_p50  = round(nan_to_num(pt['wind_speed_100m_p50'].values.astype(float), nan=2.0), 1).tolist() if 'wind_speed_100m_p50' in pt else wspd_p50
         u100      = nan_to_num(pt['u_component_of_wind_100m_p50'].values.astype(float), nan=0.0) if 'u_component_of_wind_100m_p50' in pt else u
         v100      = nan_to_num(pt['v_component_of_wind_100m_p50'].values.astype(float), nan=0.0) if 'v_component_of_wind_100m_p50' in pt else v
@@ -525,9 +530,9 @@ def exportar_modelo_web(model_id, cfg):
         if 'precipitacion' in cfg['variables']:
             est_doc['precipitacion'] = {'p10': ppt_p10, 'p50': ppt_p50, 'p90': ppt_p90} if es_ens else {'p50': ppt_p50}
         if 'imerg_tp_1hr_p50' in latest:
-            est_doc['precipitacion_imerg'] = {'p50': imerg_p50}
+            est_doc['precipitacion_imerg'] = {'p10': imerg_p10, 'p50': imerg_p50, 'p90': imerg_p90} if es_ens else {'p50': imerg_p50}
         if 'experimental_tp_1hr_p50' in latest:
-            est_doc['precipitacion_exp'] = {'p50': exptp_p50}
+            est_doc['precipitacion_exp'] = {'p10': exptp_p10, 'p50': exptp_p50, 'p90': exptp_p90} if es_ens else {'p50': exptp_p50}
         if 'wind_speed_100m_p50' in latest:
             est_doc['viento_100m'] = {'p50': w100_p50, 'dir': wdir100}
         if 'surface_solar_radiation_downwards_1hr_p50' in latest:

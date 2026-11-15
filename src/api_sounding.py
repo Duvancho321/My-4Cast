@@ -3,11 +3,12 @@ api_sounding.py — Microservicio FastAPI de sondeo puntual sobre mallas Zarr de
 
 __author__: "Duvan Nieves"
 __copyright__: "Duvan Nieves Ruiz"
-__version__: "0.2.4"
+__version__: "0.2.5"
 __maintaner__: "Duvan Nieves Ruiz"
 __email__: "dnieves.sci@gmail.com"
 __status__: "Developer"
 __changues__:
+    - [2026-11-14][Duvan]: Percentiles p10/p50/p90 IMERG y experimental.
     - [2026-11-08][Duvan]: Consulta puntual t2m en malla 5 km station head si existe.
     - [2026-11-08][Duvan]: Acumulado PPT con paso real.
     - [2026-11-07][Duvan]: Reload solo local; CORS sin credenciales.
@@ -164,7 +165,11 @@ def extraer_sondeo_json(model_id, iy, ix, iy5, ix5):
     cldm_p50  = round(nan_to_num(pt['medium_cloud_cover_p50'].values.astype(float) * 100.0, nan=0.0), 0).astype(int).tolist() if 'medium_cloud_cover_p50' in pt else ceros_pt.astype(int).tolist()
     cldh_p50  = round(nan_to_num(pt['high_cloud_cover_p50'].values.astype(float) * 100.0, nan=0.0), 0).astype(int).tolist() if 'high_cloud_cover_p50' in pt else ceros_pt.astype(int).tolist()
     imerg_p50 = round(nan_to_num(pt['imerg_tp_1hr_p50'].values.astype(float) * 1000.0, nan=0.0), 2).tolist() if 'imerg_tp_1hr_p50' in pt else ppt_p50
+    imerg_p10 = round(nan_to_num(pt['imerg_tp_1hr_p10'].values.astype(float) * 1000.0, nan=0.0), 2).tolist() if 'imerg_tp_1hr_p10' in pt else imerg_p50
+    imerg_p90 = round(nan_to_num(pt['imerg_tp_1hr_p90'].values.astype(float) * 1000.0, nan=0.0), 2).tolist() if 'imerg_tp_1hr_p90' in pt else imerg_p50
     exptp_p50 = round(nan_to_num(pt['experimental_tp_1hr_p50'].values.astype(float) * 1000.0, nan=0.0), 2).tolist() if 'experimental_tp_1hr_p50' in pt else ppt_p50
+    exptp_p10 = round(nan_to_num(pt['experimental_tp_1hr_p10'].values.astype(float) * 1000.0, nan=0.0), 2).tolist() if 'experimental_tp_1hr_p10' in pt else exptp_p50
+    exptp_p90 = round(nan_to_num(pt['experimental_tp_1hr_p90'].values.astype(float) * 1000.0, nan=0.0), 2).tolist() if 'experimental_tp_1hr_p90' in pt else exptp_p50
 
     w100_p50 = round(nan_to_num(pt['wind_speed_100m_p50'].values.astype(float), nan=2.0), 1).tolist() if 'wind_speed_100m_p50' in pt else wspd_p50
     u100     = nan_to_num(pt['u_component_of_wind_100m_p50'].values.astype(float), nan=0.0) if 'u_component_of_wind_100m_p50' in pt else u
@@ -197,8 +202,8 @@ def extraer_sondeo_json(model_id, iy, ix, iy5, ix5):
             'acumulada': round(cumsum(array(ppt_p50) * paso_f), 2).tolist(),
             'acumulada_p90': round(cumsum(array(ppt_p90) * paso_f), 2).tolist()
         },
-        'precipitacion_imerg': {'p50': imerg_p50},
-        'precipitacion_exp': {'p50': exptp_p50},
+        'precipitacion_imerg': {'p10': imerg_p10, 'p50': imerg_p50, 'p90': imerg_p90},
+        'precipitacion_exp': {'p10': exptp_p10, 'p50': exptp_p50, 'p90': exptp_p90},
         'viento': {'p10': wspd_p10, 'p50': wspd_p50, 'p90': wspd_p90, 'dir': wdir},
         'viento_100m': {'p50': w100_p50, 'dir': wdir100},
         'radiacion_solar': {'p50': rad_p50, 'teorica': rad_toa},
