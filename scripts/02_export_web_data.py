@@ -3,11 +3,12 @@
 
 __author__: "Duvan Nieves"
 __copyright__: "Duvan Nieves Ruiz"
-__version__: "0.7.3"
+__version__: "0.7.4"
 __maintaner__: "Duvan Nieves Ruiz"
 __email__: "dnieves.sci@gmail.com"
 __status__: "Developer"
 __changues__:
+    - [2026-11-16][Duvan]: Preservar catálogo en exportación parcial.
     - [2026-11-14][Duvan]: Percentiles p10/p50/p90 IMERG y experimental.
     - [2026-11-08][Duvan]: Acumulado PPT con paso real (pasos variables).
     - [2026-11-06][Duvan]: Exportar institucion, familia y licencia de modelos.
@@ -642,12 +643,14 @@ if __name__ == '__main__':
         if meta_m:
             resumen_modelos[m_id] = meta_m
 
+    ruta_cat     = f'{dir_web_base}/models_catalog.json'
+    prev_mods    = load(open(ruta_cat, encoding='utf-8')).get('modelos_colombia', {}) if exists(ruta_cat) else {}
     catalogo_web = {
         'dominios': dominios_plataforma,
         'dominio_por_defecto': 'colombia',
         'modelo_por_defecto': 'wn3',
         'modelos_colombia': {
-            m_id: resumen_modelos.get(m_id, {
+            m_id: resumen_modelos.get(m_id, prev_mods.get(m_id, {
                 'id': m_id,
                 'carpeta': cfg['carpeta'],
                 'nombre': cfg['nombre'],
@@ -664,11 +667,10 @@ if __name__ == '__main__':
                 'disponible': exists(cfg['ruta_zarr']),
                 'variables': cfg['variables'],
                 'base_path': 'data' if m_id == 'wn3' else f'data/models/{m_id}'
-            })
+            }))
             for m_id, cfg in modelos_colombia.items()
         }
     }
-    ruta_cat = f'{dir_web_base}/models_catalog.json'
     with open(ruta_cat, 'w', encoding='utf-8') as fc:
         dump(catalogo_web, fc, indent=2, ensure_ascii=False)
     print(f'\n✓ Catálogo multimodelo web guardado en: {ruta_cat}', flush=True)

@@ -3,11 +3,12 @@ cloud_crop_multimodel.py — Recorte efímero en la nube de 11 modelos abiertos 
 
 __author__: "Duvan Nieves"
 __copyright__: "Duvan Nieves Ruiz"
-__version__: "0.3.2"
+__version__: "0.3.3"
 __maintaner__: "Duvan Nieves Ruiz"
 __email__: "dnieves.sci@gmail.com"
 __status__: "Developer"
 __changues__:
+    - [2026-11-16][Duvan]: Blindar CHIRPS-GEFS ante HTTP 429.
     - [2026-11-13][Duvan]: Integración de Vaisala Xweather Forecast (360h, malla Colombia) vía API.
     - [2026-11-10][Duvan]: Fallback sin token a gs://ecmwf-open-data (0.1°) para HRES.
     - [2026-11-06][Duvan]: Integración de ECMWF IFS HRES (0.1°) vía Arraylake / Icechunk v2.
@@ -25,7 +26,6 @@ from requests import Session
 from bz2 import decompress
 from fsspec import filesystem
 from scipy.spatial import cKDTree
-from rasterio import open as rio_open
 from shutil import make_archive, rmtree
 from gribberish import parse_grib_array
 from rasterio.windows import from_bounds
@@ -34,6 +34,7 @@ from icechunk import Repository, s3_storage
 from xarray import DataArray, Dataset, open_zarr
 from datetime import datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor
+from rasterio import Env, MemoryFile, open as rio_open
 from numpy import arange, argmax, array, clip, column_stack, cos, deg2rad, diff, flipud, float32, frombuffer, full, hypot, isnan, linspace, meshgrid, nan, nan_to_num, nanpercentile, sin, take_along_axis, timedelta64, where, zeros
 
 #%% CONFIGURACIÓN DE DOMINIO Y CATÁLOGO MULTIMODELO
@@ -455,11 +456,15 @@ def procesar_chirps_gefs(model_id, cfg):
     print(f'\n[{model_id}] Buscando última corrida diaria en data.chc.ucsb.edu...', flush=True)
     ahora      = datetime.now(timezone.utc)
     fecha_base = None
-    for delta_d in range(0, 5):
+    ua_hdr     = {'User-Agent': 'My-4Cast/1.0'}
+    for delta_d in range(0, 6):
         cand  = ahora - timedelta(days=delta_d)
-        u_chk = f'https://data.chc.ucsb.edu/products/CHIRPS-GEFS/v3/daily/global/{cand:%Y/%m/%d}/c3g_{cand:%Y.%m.%d}.tif'
+        f_fin = cand + timedelta(days=15)
+        u_ini = f'https://data.chc.ucsb.edu/products/CHIRPS-GEFS/v3/daily/global/{cand:%Y/%m/%d}/c3g_{cand:%Y.%m.%d}.tif'
+        u_fin = f'https://data.chc.ucsb.edu/products/CHIRPS-GEFS/v3/daily/global/{cand:%Y/%m/%d}/c3g_{f_fin:%Y.%m.%d}.tif'
         try:
-            urlopen(Request(u_chk, method='HEAD'), timeout=10)
+            urlopen(Request(u_ini, method='HEAD', headers=ua_hdr), timeout=10)
+            urlopen(Request(u_fin, method='HEAD', headers=ua_hdr), timeout=10)
             fecha_base = cand.replace(hour=0, minute=0, second=0, microsecond=0)
             break
         except Exception:
@@ -469,17 +474,35 @@ def procesar_chirps_gefs(model_id, cfg):
         raise RuntimeError('No se encontró corrida reciente de CHIRPS-GEFS v3.')
 
     print(f'[{model_id}] Corrida activa: {fecha_base:%Y-%m-%d}', flush=True)
+    env_opts = {
+        'GDAL_DISABLE_READDIR_ON_OPEN':       'EMPTY_DIR',
+        'CPL_VSIL_CURL_ALLOWED_EXTENSIONS':   '.tif',
+        'CPL_VSIL_CURL_CHUNK_SIZE':           '4194304',
+        'GDAL_HTTP_MERGE_CONSECUTIVE_RANGES': 'YES',
+        'GDAL_HTTP_MAX_RETRY':                '6',
+        'GDAL_HTTP_RETRY_DELAY':              '3',
+        'GDAL_HTTP_USERAGENT':                'My-4Cast/1.0',
+    }
 
     def leer_dia_chirps(d_idx):
         f_val = fecha_base + timedelta(days=d_idx)
-        url_t = f'/vsicurl/https://data.chc.ucsb.edu/products/CHIRPS-GEFS/v3/daily/global/{fecha_base:%Y/%m/%d}/c3g_{f_val:%Y.%m.%d}.tif'
-        with rio_open(url_t) as src:
-            win = from_bounds(lon_min, lat_min, lon_max, lat_max, src.transform)
-            arr = src.read(1, window=win).astype(float32)
-            arr[arr < 0] = 0.0
-            return flipud(arr) / 1000.0
+        url_h = f'https://data.chc.ucsb.edu/products/CHIRPS-GEFS/v3/daily/global/{fecha_base:%Y/%m/%d}/c3g_{f_val:%Y.%m.%d}.tif'
+        for intento in range(3):
+            try:
+                with Env(**env_opts), rio_open(f'/vsicurl/{url_h}') as src:
+                    arr = src.read(1, window=from_bounds(lon_min, lat_min, lon_max, lat_max, src.transform)).astype(float32)
+                    break
+            except Exception as err:
+                if intento < 2:
+                    sleep(2 * (intento + 1))
+                else:
+                    print(f'[{model_id}] Fallback MemoryFile día {d_idx + 1}: {err}', flush=True)
+                    with MemoryFile(urlopen(Request(url_h, headers=ua_hdr), timeout=45).read()) as mem, mem.open() as src:
+                        arr = src.read(1, window=from_bounds(lon_min, lat_min, lon_max, lat_max, src.transform)).astype(float32)
+        arr[arr < 0] = 0.0
+        return flipud(arr) / 1000.0
 
-    with ThreadPoolExecutor(max_workers=8) as pool:
+    with ThreadPoolExecutor(max_workers=2) as pool:
         capas_ppt = list(pool.map(leer_dia_chirps, range(16)))
 
     h_w, w_w  = capas_ppt[0].shape
