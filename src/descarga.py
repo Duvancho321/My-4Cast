@@ -3,11 +3,12 @@ descarga.py — Ingesta y validación modular de corridas de WeatherNext 3.
 
 __author__: "Duvan Nieves"
 __copyright__: "Duvan Nieves Ruiz"
-__version__: "0.3.2"
+__version__: "0.3.3"
 __maintaner__: "Duvan Nieves Ruiz"
 __email__: "dnieves.sci@gmail.com"
 __status__: "Developer"
 __changues__:
+    - [2026-12-10][Duvan]: Compresión float16 + Blosc(bitshuffle, zstd5) y SSRD en W/m2.
     - [2026-11-08][Duvan]: Escritura in-place por region si init_time ya existe.
     - [2026-11-08][Duvan]: Inicializacion perezosa (Dask compute=False) sin uso de RAM.
     - [2026-11-08][Duvan]: Inicializacion atomica de variables nuevas (5 km) en append.
@@ -20,7 +21,8 @@ from dask.array import full
 from obstore.store import GCSStore
 from zarr.storage import ObjectStore
 from xarray import Dataset, open_zarr
-from numpy import datetime64, nan, timedelta64, where
+from zarr.codecs import BloscCodec, BloscShuffle
+from numpy import datetime64, float16, nan, timedelta64, where
 
 #%% CONFIGURACIÓN CANÓNICA
 lat_min    = -5.0
@@ -121,6 +123,21 @@ def apilar_corrida_zarr(ds_nueva, ruta_zarr, ruta_tmp=None):
     """
     ds_nueva['init_time'].encoding['units'] = 'hours since 2026-10-22 00:00:00'
     ds_nueva['init_time'].encoding['dtype'] = 'int64'
+    codec_f16 = BloscCodec(cname='zstd', clevel=5, shuffle=BloscShuffle.bitshuffle)
+    ds_conv   = ds_nueva.copy()
+    for v in list(ds_conv.data_vars):
+        da    = ds_conv[v]
+        attrs = dict(da.attrs)
+        if 'surface_solar_radiation_downwards_1hr' in v and attrs.get('units') != 'W m-2':
+            da = da / 3600.0
+            attrs['units'] = 'W m-2'
+        da = da.astype(float16)
+        da.attrs = attrs
+        da.encoding = {'dtype': 'float16', 'compressors': (codec_f16,)}
+        if 'chunks' in ds_nueva[v].encoding:
+            da.encoding['chunks'] = ds_nueva[v].encoding['chunks']
+        ds_conv[v] = da
+    ds_nueva = ds_conv
     if ruta_tmp:
         rmtree(ruta_tmp, ignore_errors=True)
         ds_nueva.to_zarr(ruta_tmp, mode='w')

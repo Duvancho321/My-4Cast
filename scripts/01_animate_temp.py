@@ -75,12 +75,12 @@ def animar_modelo_temp(model_id, cfg):
     ax.add_feature(deptos, linewidth=0.45, edgecolor='#777777', linestyle=':')
     ax.set_extent([-85, -60, -5.0, 16.5], crs=PlateCarree())
 
-    temp_ini = ds[var_temp].isel(init_time=-1, lead_time=0).values - 273.15
+    temp_ini = ds[var_temp].isel(init_time=-1, lead_time=0).values.astype('float32') - 273.15
     im       = ax.pcolormesh(lon_cor, lat_cor, temp_ini, cmap=cmap_temp, norm=norm_temp, transform=PlateCarree())
 
     if tiene_viento:
-        u_ini = ds['u_component_of_wind_10m_p50'].isel(init_time=-1, lead_time=0).values[::salto, ::salto]
-        v_ini = ds['v_component_of_wind_10m_p50'].isel(init_time=-1, lead_time=0).values[::salto, ::salto]
+        u_ini = ds['u_component_of_wind_10m_p50'].isel(init_time=-1, lead_time=0).values[::salto, ::salto].astype('float32')
+        v_ini = ds['v_component_of_wind_10m_p50'].isel(init_time=-1, lead_time=0).values[::salto, ::salto].astype('float32')
         qv    = ax.quiver(lon_q, lat_q, u_ini, v_ini, transform=PlateCarree(),
                           scale=200, width=0.0022, color='#0f172a', alpha=0.80,
                           pivot='mid', headwidth=3.2, headlength=4.0)
@@ -110,11 +110,11 @@ def animar_modelo_temp(model_id, cfg):
             lead_h    = int(lead_val / timedelta64(1, 'h'))
             valid_ts  = init_ts + lead_val
             valid_str = f"{str(valid_ts)[:10]} {str(valid_ts)[11:13]}h HL"
-            temp_arr  = (ds[var_temp].isel(init_time=-1, lead_time=idx).values - 273.15).ravel()
+            temp_arr  = (ds[var_temp].isel(init_time=-1, lead_time=idx).values.astype('float32') - 273.15).ravel()
             im.set_array(temp_arr)
             if tiene_viento:
-                u_arr = ds['u_component_of_wind_10m_p50'].isel(init_time=-1, lead_time=idx).values[::salto, ::salto]
-                v_arr = ds['v_component_of_wind_10m_p50'].isel(init_time=-1, lead_time=idx).values[::salto, ::salto]
+                u_arr = ds['u_component_of_wind_10m_p50'].isel(init_time=-1, lead_time=idx).values[::salto, ::salto].astype('float32')
+                v_arr = ds['v_component_of_wind_10m_p50'].isel(init_time=-1, lead_time=idx).values[::salto, ::salto].astype('float32')
                 qv.set_UVC(u_arr, v_arr)
             titulo.set_text(f'Válido: {valid_str} (+{lead_h:02d}h)\nCorrida: {init_str} — {subtitulo}')
             if idx == hora_fig:

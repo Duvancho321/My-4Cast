@@ -500,7 +500,8 @@ def exportar_modelo_web(model_id, cfg):
         v    = nan_to_num(pt['v_component_of_wind_10m_p50'].values.astype(float), nan=0.0)
         wdir = round((180 + rad2deg(arctan2(u, v))) % 360, 0).astype(int).tolist()
 
-        rad_p50   = round(nan_to_num(pt['surface_solar_radiation_downwards_1hr_p50'].values.astype(float) / 3600.0, nan=0.0), 0).astype(int).tolist()
+        f_rad     = 1.0 if ('surface_solar_radiation_downwards_1hr_p50' in pt and pt['surface_solar_radiation_downwards_1hr_p50'].attrs.get('units') == 'W m-2') else 1.0 / 3600.0
+        rad_p50   = round(nan_to_num(pt['surface_solar_radiation_downwards_1hr_p50'].values.astype(float) * f_rad, nan=0.0), 0).astype(int).tolist()
         cld_p50   = round(nan_to_num(pt['total_cloud_cover_p50'].values.astype(float) * 100.0, nan=50.0), 0).astype(int).tolist() if 'total_cloud_cover_p50' in pt else ceros_pt.astype(int).tolist()
         cldl_p50  = round(nan_to_num(pt['low_cloud_cover_p50'].values.astype(float) * 100.0, nan=0.0), 0).astype(int).tolist() if 'low_cloud_cover_p50' in pt else ceros_pt.astype(int).tolist()
         cldm_p50  = round(nan_to_num(pt['medium_cloud_cover_p50'].values.astype(float) * 100.0, nan=0.0), 0).astype(int).tolist() if 'medium_cloud_cover_p50' in pt else ceros_pt.astype(int).tolist()
@@ -574,6 +575,7 @@ def exportar_modelo_web(model_id, cfg):
 
     #%% GENERACIÓN DE FRAMES ESPACIALES CON PALETAS OFICIALES
     t_capa = 'station_head_temperature_2m_p50' if ('station_head_temperature_2m_p50' in latest.data_vars and not isnan(latest['station_head_temperature_2m_p50'].values).all()) else 'temperature_2m_p50'
+    f_rad_g = 1.0 if ('surface_solar_radiation_downwards_1hr_p50' in latest.data_vars and latest['surface_solar_radiation_downwards_1hr_p50'].attrs.get('units') == 'W m-2') else 1.0 / 3600.0
     todas_capas = [
         ('precipitacion',       'total_precipitation_1hr_p50',              1000.0, 0.0,     cmap_ppt,       norm_ppt,       0.1,  0.85),
         ('precipitacion_imerg', 'imerg_tp_1hr_p50',                         1000.0, 0.0,     cmap_ppt,       norm_ppt,       0.1,  0.85),
@@ -581,7 +583,7 @@ def exportar_modelo_web(model_id, cfg):
         ('temperatura',         t_capa,                                     1.0,    -273.15, cmap_temp,      norm_temp,      None, 0.72),
         ('viento',              'wind_speed_10m_p50',                       1.0,    0.0,     cmap_viento,    norm_viento,    0.5,  0.80),
         ('viento_100m',         'wind_speed_100m_p50',                      1.0,    0.0,     cmap_viento,    norm_viento,    0.5,  0.80),
-        ('radiacion',           'surface_solar_radiation_downwards_1hr_p50', 1/3600, 0.0,     cmap_radiacion, norm_radiacion, 50.0, 0.82),
+        ('radiacion',           'surface_solar_radiation_downwards_1hr_p50', f_rad_g, 0.0,    cmap_radiacion, norm_radiacion, 50.0, 0.82),
         ('nubosidad_total',     'total_cloud_cover_p50',                    100.0,  0.0,     cmap_nubosidad, norm_nubosidad, 10.0, 0.78),
         ('nubosidad_baja',      'low_cloud_cover_p50',                      100.0,  0.0,     cmap_nubosidad, norm_nubosidad, 10.0, 0.78),
         ('nubosidad_media',     'medium_cloud_cover_p50',                   100.0,  0.0,     cmap_nubosidad, norm_nubosidad, 10.0, 0.78),

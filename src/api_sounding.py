@@ -159,7 +159,8 @@ def extraer_sondeo_json(model_id, iy, ix, iy5, ix5):
     v    = nan_to_num(pt['v_component_of_wind_10m_p50'].values.astype(float), nan=0.0)
     wdir = round((180 + rad2deg(arctan2(u, v))) % 360, 0).astype(int).tolist()
 
-    rad_p50   = round(nan_to_num(pt['surface_solar_radiation_downwards_1hr_p50'].values.astype(float) / 3600.0, nan=0.0), 0).astype(int).tolist()
+    f_rad     = 1.0 if ('surface_solar_radiation_downwards_1hr_p50' in pt and pt['surface_solar_radiation_downwards_1hr_p50'].attrs.get('units') == 'W m-2') else 1.0 / 3600.0
+    rad_p50   = round(nan_to_num(pt['surface_solar_radiation_downwards_1hr_p50'].values.astype(float) * f_rad, nan=0.0), 0).astype(int).tolist()
     cld_p50   = round(nan_to_num(pt['total_cloud_cover_p50'].values.astype(float) * 100.0, nan=50.0), 0).astype(int).tolist() if 'total_cloud_cover_p50' in pt else ceros_pt.astype(int).tolist()
     cldl_p50  = round(nan_to_num(pt['low_cloud_cover_p50'].values.astype(float) * 100.0, nan=0.0), 0).astype(int).tolist() if 'low_cloud_cover_p50' in pt else ceros_pt.astype(int).tolist()
     cldm_p50  = round(nan_to_num(pt['medium_cloud_cover_p50'].values.astype(float) * 100.0, nan=0.0), 0).astype(int).tolist() if 'medium_cloud_cover_p50' in pt else ceros_pt.astype(int).tolist()
