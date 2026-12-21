@@ -3,11 +3,12 @@ cloud_crop_multimodel.py — Recorte efímero en la nube de 11 modelos abiertos 
 
 __author__: "Duvan Nieves"
 __copyright__: "Duvan Nieves Ruiz"
-__version__: "0.3.3"
+__version__: "0.3.4"
 __maintaner__: "Duvan Nieves Ruiz"
 __email__: "dnieves.sci@gmail.com"
 __status__: "Developer"
 __changues__:
+    - [2026-12-20][Duvan]: Migrar DWD ICON a v1/m/icon/p/ sin bz2.
     - [2026-11-16][Duvan]: Blindar CHIRPS-GEFS ante HTTP 429.
     - [2026-11-13][Duvan]: Integración de Vaisala Xweather Forecast (360h, malla Colombia) vía API.
     - [2026-11-10][Duvan]: Fallback sin token a gs://ecmwf-open-data (0.1°) para HRES.
@@ -537,19 +538,23 @@ def procesar_chirps_gefs(model_id, cfg):
 
 #%% RECORTE DE DWD ICON GLOBAL (MALLA ICOSAÉDRICA -> 0.125° COLOMBIA)
 def procesar_dwd_icon(model_id, cfg):
-    print(f'\n[{model_id}] Consultando última corrida en opendata.dwd.de...', flush=True)
+    print(f'\n[{model_id}] Consultando última corrida en opendata.dwd.de (v1)...', flush=True)
     ahora     = datetime.now(timezone.utc)
+    base_url  = 'https://opendata.dwd.de/weather/nwp/v1/m/icon/p'
     ciclo_sel = None
     fecha_str = None
+    run_tag   = None
     for delta_h in [4, 10, 16, 22]:
         t_ev  = ahora - timedelta(hours=delta_h)
         c_str = '12' if t_ev.hour >= 12 else '00'
         f_str = f'{t_ev:%Y%m%d}{c_str}'
-        u_chk = f'https://opendata.dwd.de/weather/nwp/icon/grib/{c_str}/t_2m/icon_global_icosahedral_single-level_{f_str}_180_T_2M.grib2.bz2'
+        r_tag = f'{t_ev:%Y-%m-%d}T{c_str}%3A00'
+        u_chk = f'{base_url}/T_2M/r/{r_tag}/s/PT180H00M.grib2'
         try:
             urlopen(Request(u_chk, method='HEAD'), timeout=10)
             ciclo_sel = c_str
             fecha_str = f_str
+            run_tag   = r_tag
             break
         except Exception:
             continue
@@ -558,10 +563,10 @@ def procesar_dwd_icon(model_id, cfg):
         raise RuntimeError('No se encontró corrida completa de DWD ICON Global.')
 
     print(f'[{model_id}] Corrida activa: {fecha_str}Z', flush=True)
-    u_lat = f'https://opendata.dwd.de/weather/nwp/icon/grib/{ciclo_sel}/clat/icon_global_icosahedral_time-invariant_{fecha_str}_CLAT.grib2.bz2'
-    u_lon = f'https://opendata.dwd.de/weather/nwp/icon/grib/{ciclo_sel}/clon/icon_global_icosahedral_time-invariant_{fecha_str}_CLON.grib2.bz2'
-    clat  = parse_grib_array(decompress(urlopen(u_lat, timeout=20).read()), 0)
-    clon  = ((parse_grib_array(decompress(urlopen(u_lon, timeout=20).read()), 0) + 180.0) % 360.0) - 180.0
+    u_lat = f'{base_url}/CLAT/r/{run_tag}/s/PT000H00M.grib2'
+    u_lon = f'{base_url}/CLON/r/{run_tag}/s/PT000H00M.grib2'
+    clat  = parse_grib_array(urlopen(u_lat, timeout=20).read(), 0)
+    clon  = ((parse_grib_array(urlopen(u_lon, timeout=20).read(), 0) + 180.0) % 360.0) - 180.0
     mask  = (clat >= lat_min - 0.5) & (clat <= lat_max + 0.5) & (clon >= lon_min - 0.5) & (clon <= lon_max + 0.5)
     idx_c = where(mask)[0]
 
@@ -579,9 +584,8 @@ def procesar_dwd_icon(model_id, cfg):
 
     def descargar_serie_icon(var_dir, var_mayus, lev=None):
         def leer_hora(h):
-            pref = f'pressure-level_{fecha_str}_{h:03d}_{lev}_{var_mayus}' if lev else f'single-level_{fecha_str}_{h:03d}_{var_mayus}'
-            u_g  = f'https://opendata.dwd.de/weather/nwp/icon/grib/{ciclo_sel}/{var_dir}/icon_global_icosahedral_{pref}.grib2.bz2'
-            raw  = parse_grib_array(decompress(urlopen(u_g, timeout=25).read()), 0)
+            u_g = f'{base_url}/{var_mayus}/lvt1/100/lv1/{lev * 100}/r/{run_tag}/s/PT{h:03d}H00M.grib2' if lev else f'{base_url}/{var_mayus}/r/{run_tag}/s/PT{h:03d}H00M.grib2'
+            raw = parse_grib_array(urlopen(u_g, timeout=25).read(), 0)
             return raw[map_idx].reshape(shape_2d).astype(float32)
         with ThreadPoolExecutor(max_workers=12) as pool:
             serie = list(pool.map(leer_hora, horas_paso))
