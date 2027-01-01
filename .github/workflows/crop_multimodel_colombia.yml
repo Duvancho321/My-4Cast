@@ -13,6 +13,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   crop_model:
@@ -67,14 +68,16 @@ jobs:
           XWEATHER_CLIENT_ID: ${{ secrets.XWEATHER_CLIENT_ID }}
           XWEATHER_CLIENT_SECRET: ${{ secrets.XWEATHER_CLIENT_SECRET }}
           EVENT_NAME: ${{ github.event_name }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           FILTER="$INPUT_MODELS"
           if [ "$MODEL_NAME" = "xweather" ] && [ "$EVENT_NAME" = "schedule" ]; then
-            UTC_H=$((10#$(date -u +%H)))
-            if [ $((UTC_H % 12)) -ne 0 ]; then
-              echo "Skipping xweather on non-12h schedule ($UTC_H UTC) to conserve API quota."
+            SHOULD_RUN=$(python3 -c "import json,os,urllib.request,datetime as dt; r=urllib.request.Request(f'https://api.github.com/repos/{os.environ[\"GITHUB_REPOSITORY\"]}/actions/artifacts?name=crop-xweather&per_page=10',headers={'Authorization':f'Bearer {os.environ[\"GITHUB_TOKEN\"]}','Accept':'application/vnd.github+json'}); arts=[a for a in json.load(urllib.request.urlopen(r,timeout=15)).get('artifacts',[]) if not a.get('expired')]; age=9999.0 if not arts else (dt.datetime.now(dt.timezone.utc)-max(dt.datetime.fromisoformat(a['created_at'].replace('Z','+00:00')) for a in arts)).total_seconds()/3600; print(f'SKIP:{age:.1f}' if age<10.0 else f'RUN:{age:.1f}')" 2>/dev/null || echo "RUN:unknown")
+            if [[ "$SHOULD_RUN" == SKIP:* ]]; then
+              echo "Skipping xweather on schedule (last crop-xweather artifact is ${SHOULD_RUN#SKIP:}h old < 10h) to conserve API quota."
               exit 0
             fi
+            echo "Running xweather on schedule (last crop-xweather artifact is ${SHOULD_RUN#RUN:}h old >= 10h)."
           fi
           if [ "$FILTER" = "all" ] || echo ",$FILTER," | grep -q ",${MODEL_NAME},"; then
             python scripts/cloud_crop_multimodel.py "$MODEL_NAME"
